@@ -6,7 +6,7 @@ export function normalize(line, quote, fx) {
   const fail = reason => {result.reasons.push(reason);return result};
   if (!quote) return fail('No quotation for this line');
   if (!quote.source?.document || !quote.source?.locator || !quote.source?.excerpt) return fail('Missing source evidence');
-  if (quote.reviewRequired) return fail('Unresolved extraction or commercial ambiguity');
+  if (quote.reviewRequired) return fail(quote.sourceStatus==='visual'?'Check the quoted values against the original PDF or photo':quote.sourceStatus==='unverified'||quote.sourceStatus==='missing'?'Source excerpt or mapped price needs verification':'Unresolved quote details; confirm the original evidence');
   if (!positive(line.quantity) || !number(quote.price) || quote.price < 0) return fail('Invalid or missing quantity or price');
   let factor;
   switch (quote.unit) {
