@@ -11,6 +11,27 @@ export function validRFx(d){
  if(typeof d.scope!=='string'||typeof d.terms!=='string')throw Error('RFx scope or terms missing');
  return {scope:d.scope,lines:clean,questionnaire:d.questionnaire,terms:d.terms,clarifyingQuestions:Array.isArray(d.clarifyingQuestions)?d.clarifyingQuestions:[]};
 }
+// AI can explicitly preserve the supplied item list or generate a replacement.
+export function applyDraftResponse(result,existingDraft=null){
+ if(!result||typeof result!=='object'||typeof result.scope!=='string'||!result.scope.trim()||typeof result.terms!=='string'||!result.terms.trim())throw Error('AI draft is missing the purchase scope or terms.');
+ let lines;
+ if(result.lineMode==='keep'){
+  if(!existingDraft)throw Error('AI requested an existing item list but none was supplied.');
+  lines=existingDraft.lines;
+ }else if(result.lineMode==='replace'){
+  if(!Array.isArray(result.lines))throw Error('AI did not provide the replacement item list.');
+  lines=result.lines;
+ }else if(result.lineMode==='edit'){
+  if(!existingDraft||!Array.isArray(result.lineEdits))throw Error('AI did not provide a valid item edit list.');
+  const changes=new Map();const ids=new Set(existingDraft.lines.map(l=>l.id));
+  for(const l of result.lineEdits){
+   if(!l||!ids.has(l.id)||changes.has(l.id)||Object.keys(l).some(k=>!['id','description','quantity','weightKg','ply'].includes(k)))throw Error('AI proposed an invalid item change.');
+   changes.set(l.id,l);
+  }
+  lines=existingDraft.lines.map(l=>({...l,...changes.get(l.id)}));
+ }else{throw Error('AI did not return a supported item-list action. Please try again.');}
+ return validRFx({scope:result.scope,terms:result.terms,questionnaire:result.questionnaire,lines,clarifyingQuestions:result.clarifyingQuestions});
+}
 const norm=s=>String(s??'').toLowerCase().replace(/[^\p{L}\p{N}.]+/gu,' ').trim();
 function evidenceStatus(source,docs){
  if(!source||typeof source.document!=='string'||typeof source.locator!=='string'||!source.locator||typeof source.excerpt!=='string'||!source.excerpt)return 'missing';
@@ -26,8 +47,8 @@ function explicitNoDiscount(doc){
  const hits=t.match(/\bdiscount\b/gi)??[];
  return hits.length===1&&/(?:^|[.!;\n:])\s*no discount\s*(?:[.!;\n]|$)/i.test(t);
 }
-function readTerms(value){
- if(typeof value==='string')return value;
+export function readTerms(value){
+ if(typeof value==='string'){if(!value.trim().startsWith('{'))return value;try{const parsed=JSON.parse(value);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return value;value=parsed;}catch{return value;}}
  if(!value||typeof value!=='object')return '';
  return Object.entries(value).map(([k,v])=>k.replace(/([a-z])([A-Z])/g,'$1 $2').replaceAll('_',' ')+': '+(typeof v==='object'?JSON.stringify(v):String(v??'Not stated'))).join(' · ');
 }
@@ -101,7 +122,7 @@ export function analysePlan(plan,state){
   result.columns=['Vendor','Quality checks','Quoted items','Prices ready','Missing / unclear','Comparable subtotal INR','All items covered?'];result.rows=stats.map(s=>[s.vendor.name,qualified(s.vendor,required)?'Passed':'Not cleared',s.quoted,s.count,matrix.length-s.count,s.total,s.count===matrix.length?'Yes':'No']);
   result.summary='Comparable subtotal is not a full award cost unless every selected line is covered.';result.chart=stats.filter(s=>s.count===matrix.length).map(s=>({label:s.vendor.name,value:s.total}));
  }else if(plan.operation==='quality'){result.title='Quality questionnaire evidence';result.columns=['Vendor','Question','Status','Evidence'];result.rows=vendors.flatMap(v=>state.rfx.questionnaire.map(q=>[v.name,q.question,v.answers?.[q.id]?.value??'unknown',[v.answers?.[q.id]?.source?.document,v.answers?.[q.id]?.source?.locator,v.answers?.[q.id]?.source?.excerpt].filter(Boolean).join(' • ')]));result.summary=vendors.filter(v=>qualified(v,required)).length+' of '+vendors.length+' suppliers meet every required criterion.';
- }else if(plan.operation==='terms'){result.title='Commercial terms';result.columns=['Vendor','Extracted terms','Open issues'];result.rows=vendors.map(v=>[v.name,v.commercialTerms??'',(v.issues??[]).join('; ')]);result.summary='Terms are extracted evidence, not a final contractual interpretation.';
+ }else if(plan.operation==='terms'){result.title='Commercial terms';result.columns=['Vendor','Extracted terms','Open issues'];result.rows=vendors.map(v=>[v.name,readTerms(v.commercialTerms),(v.issues??[]).join('; ')]);result.summary='Terms are extracted evidence, not a final contractual interpretation.';
  }else{result.title=plan.operation==='issues'?'Exceptions requiring review':'Line-item comparison';result.columns=['Line','Vendor','Status','INR/piece','Extended INR','Reason','Evidence'];result.rows=matrix.flatMap(r=>r.offers.filter(o=>plan.operation!=='issues'||o.status!=='comparable').map(o=>[r.line.id,vn(o.vendorId),o.status,o.unitINR??null,money(o.totalINR),(o.reasons??[]).join('; '),[o.source?.document,o.source?.locator,o.source?.excerpt].filter(Boolean).join(' • ')]));result.summary=result.rows.length+' matching records.';
  }
  if(state.vendors.some(v=>!v.processed))result.warnings.push('Some vendor responses have not been processed. Results do not include those suppliers.');

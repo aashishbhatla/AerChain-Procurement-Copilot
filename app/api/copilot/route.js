@@ -1,6 +1,6 @@
 import {requestAI,AIUnavailable} from '../../../src/ai.mjs';
 import {parseOffice} from '../../../src/formats.mjs';
-import {validRFx,acceptExtraction,analysePlan,OPERATIONS} from '../../../src/workflow.mjs';
+import {validRFx,applyDraftResponse,acceptExtraction,analysePlan,OPERATIONS} from '../../../src/workflow.mjs';
 import {SUPPLIERS} from '../../../src/demo.mjs';
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -26,8 +26,10 @@ export async function POST(req){
   if(b.syntheticOnly!==true)return json({error:'Confirm you are using only fictional or non-sensitive demo data.'},400);
   if(b.action==='draft'){
    if(typeof b.message!=='string'||!b.message.trim()||b.message.length>10000)return json({error:'Describe your procurement requirement (up to 10,000 characters).'},400);
-   const result=await requestAI({action:'draft',context:{buyerRequest:b.message,existingDraft:b.existingDraft??null,fictionalExample:b.example??null,outputInstructions:'Use keys scope, lines, questionnaire, terms, clarifyingQuestions. Each line has id, description, quantity, unit=piece, weightKg (null if unknown), ply if specified. Each questionnaire item has id, question, required (boolean). Preserve all supplied line IDs and quantities unless explicitly requested to change them. Draft at most 30 lines. Do not claim proposed values are verified.'}});
-   return json({draft:validRFx(result)});
+   const existing=b.existingDraft?validRFx(b.existingDraft):null;
+   const current=existing?{scope:existing.scope,terms:existing.terms,questionnaire:existing.questionnaire,lines:existing.lines.map(({id,description,quantity,weightKg,ply})=>({id,description,quantity,weightKg,ply}))}:null;
+   const result=await requestAI({action:'draft',context:{buyerRequest:b.message,existingDraft:current,outputInstructions:'Return compact JSON with scope, terms, questionnaire (each id, question, required boolean), clarifyingQuestions, lineMode. Choose lineMode keep when existing items remain unchanged (omit lines), edit when changing existing descriptions/quantities/weights (lineEdits array of id and changed fields only), or replace when creating a new list or adding/removing items (lines array of complete id, description, quantity, weightKg, ply if explicitly 3 or 5). If no existing list, replace is mandatory. Do not omit any requested changes. Max 30 distinct items; use positive quantities; unknown weights null. For fictional proposed specifications make that clear. Do not repeat an unchanged existing list. Keep terms and questions concise.'}});
+   return json({draft:applyDraftResponse(result,existing)});
   }
   if(b.action==='extract'){
    const rfx=validRFx(b.rfx),vendor=SUPPLIERS.find(v=>v.id===b.vendorId);if(!vendor||!Array.isArray(b.documents)||!b.documents.length||b.documents.length>4)return json({error:'Select a vendor and 1–4 documents.'},400);

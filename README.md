@@ -19,3 +19,6 @@ Server environment only: GOOGLE_GENERATIVE_AI_API_KEY, SUPABASE_URL, SUPABASE_SE
 Genuine AI drafting, extraction and analysis. Deterministic unit, currency, discount, freight and award calculations; no invented prices, quote coverage or quality qualification. Surface missing evidence and unresolved costs. No automated contract award. Simulated email is the only vendor delivery plumbing planned for the demo.
 
 Run core tests with node --test. No npm installation needed for the core modules.
+
+## Drafting reliability revision
+The draft action uses Gemini 3.5 Flash standard free-tier API, while extraction and analysis keep Gemini 3.5 Flash-Lite. No automatic fallback or retry. Every action still reserves one unit from the same database usage budget; provider availability remains independent of the application. AI draft responses may explicitly preserve an existing item list, edit it, or generate a new list. Original vendor results remain untouched on failed drafting; successful replacement is confirmed before clearing the current local workspace. Both models require billing disabled on the Google project.

@@ -2,7 +2,7 @@
 const number = n => typeof n === 'number' && Number.isFinite(n);
 const positive = n => number(n) && n > 0;
 export function normalize(line, quote, fx) {
-  const result = {lineId:line.id, vendorId:quote?.vendorId, status:'review', reasons:[], source:quote?.source??null, unitINR:null, totalINR:null};
+  const result = {lineId:line.id, vendorId:quote?.vendorId, status:'review', reasons:[], source:quote?.source??null, unitINR:null, totalINR:null, baseUnitINR:null};
   const fail = reason => {result.reasons.push(reason);return result};
   if (!quote) return fail('No quotation for this line');
   if (!quote.source?.document || !quote.source?.locator || !quote.source?.excerpt) return fail('Missing source evidence');
@@ -17,6 +17,8 @@ export function normalize(line, quote, fx) {
   }
   const rate=quote.currency==='INR'?{rate:1,source:'INR base currency'}:fx?.[quote.currency];
   if(!positive(rate?.rate)||!rate.source) return fail('Documented exchange rate required');
+  result.baseUnitINR=quote.price*factor*rate.rate;
+  result.baseCalculation={quotedPrice:quote.price,currency:quote.currency,unit:quote.unit,conversionFactor:factor,exchangeRate:rate.rate};
   if(!['included','per quoted unit'].includes(quote.freight?.type))return fail('Freight not quantified on a comparable basis');
   const freight=quote.freight.type==='included'?0:quote.freight.amount;
   if(!number(freight)||freight<0)return fail('Invalid freight amount');
