@@ -4,7 +4,7 @@ Personal, non-commercial interview prototype. All procurement data must be ficti
 
 ## Status
 
-Core comparison and quota-gated Gemini API orchestration are being implemented. No complete live demo yet.
+The application includes an RFx draft editor, five-format fictional document fixtures, AI extraction, evidence review, deterministic normalization, and a bounded natural-language analyst. Real provider and deployment tests remain necessary. Browser storage persists the demo workspace; Supabase stores the global AI request budget. Original uploaded files are session-only. This is not a production application.
 
 ## Cost policy
 
